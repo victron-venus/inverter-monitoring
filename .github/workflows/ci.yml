@@ -19,8 +19,14 @@ permissions:
 jobs:
   ci:
     name: CI
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@53886319e9b76f38db26e6257d19c4f3a7c7547b
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@d1331da277d3617b0b6d7897223315641639f895
     with:
       gate-name: CI
+      # The old ci.yml installed these before running the suite; the ladder has
+      # to do the same or the suite fails for a missing tool instead of passing.
+      # Exactly what the old ci.yml installed before running the suite.
+      setup-command: |
+        curl -LsSf https://astral.sh/uv/0.13.4/install.sh | sh
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       suite-command: bash scripts/ci.sh
       suite-timeout-minutes: 25
