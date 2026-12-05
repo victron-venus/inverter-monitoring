@@ -1,0 +1,11 @@
+name: Probe callee
+on:
+  workflow_call:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo callee
