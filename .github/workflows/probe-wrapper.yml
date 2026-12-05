@@ -1,0 +1,14 @@
+name: Probe wrapper
+on:
+  workflow_call: {}
+permissions:
+  contents: read
+  actions: write
+jobs:
+  ci:
+    name: CI
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@12635ebd15a7008814447a8a5d4897ce43ae5d4a
+    with:
+      gate-name: CI
+      suite-command: echo hello
+      suite-timeout-minutes: 5

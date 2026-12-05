@@ -1,0 +1,10 @@
+name: Probe nested
+on:
+  pull_request:
+    paths: [".github/workflows/probe-nested.yml"]
+jobs:
+  call:
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/probe-wrapper.yml
