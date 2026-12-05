@@ -1,0 +1,15 @@
+name: Probe final
+on:
+  pull_request:
+    paths: [".github/workflows/probe-final.yml"]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  ci:
+    name: CI
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@12635ebd15a7008814447a8a5d4897ce43ae5d4a
+    with:
+      gate-name: CI
+      suite-command: echo ladder-ok
+      suite-timeout-minutes: 5
