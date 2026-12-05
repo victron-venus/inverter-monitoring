@@ -1,0 +1,10 @@
+name: Probe job elevate
+on:
+  pull_request:
+    paths: [".github/workflows/probe-caller.yml"]
+jobs:
+  call:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/probe-callee.yml
