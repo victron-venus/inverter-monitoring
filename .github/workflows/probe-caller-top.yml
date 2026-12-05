@@ -1,0 +1,11 @@
+name: Probe caller top
+on:
+  pull_request:
+    paths: [".github/workflows/probe-caller-top.yml"]
+permissions:
+  contents: read
+jobs:
+  callw:
+    uses: ./.github/workflows/probe-callee-w.yml
+  callr:
+    uses: ./.github/workflows/probe-callee-r.yml
