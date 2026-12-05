@@ -14,7 +14,7 @@ permissions:
 jobs:
   ci:
     name: CI
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@ab5ab55913ed4748540cdf7ed779d06b0518d77c
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@4e509de095142a678e072c1e958f639ee095c17b
     with:
       gate-name: CI
       suite-command: bash scripts/ci.sh
