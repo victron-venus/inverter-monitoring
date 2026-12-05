@@ -1,0 +1,13 @@
+name: Probe ladder
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  probe:
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@ab5ab55913ed4748540cdf7ed779d06b0518d77c
+    with:
+      gate-name: Probe
+      suite-command: echo hello
+      suite-timeout-minutes: 5
