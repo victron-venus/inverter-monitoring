@@ -1,0 +1,15 @@
+name: Probe static
+on:
+  pull_request:
+    paths: [".github/workflows/probe-static.yml"]
+permissions:
+  contents: read
+  actions: write
+jobs:
+  ci:
+    name: CI
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@72e2dc703a7f49a6213a81f177bc1f8c42450c95
+    with:
+      gate-name: CI
+      suite-command: echo ladder-ok
+      suite-timeout-minutes: 5
