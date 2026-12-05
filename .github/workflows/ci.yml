@@ -3,8 +3,13 @@ name: CI
 on:
   workflow_call: {}
 
+# The called workflow may only receive permissions declared here: a caller that
+# grants `actions: read` to a workflow whose top-level block omits `actions` is
+# rejected before any job starts. quality-gate.yml grants exactly that, and the
+# ladder's gate reads job conclusions and its closer cancels stuck tiers.
 permissions:
   contents: read
+  actions: write
 
 # One definition, four providers. The shared ladder in venus-os-ci-toolkit runs
 # this repository's own suite on whichever tier can start it, in the order
@@ -14,7 +19,7 @@ permissions:
 jobs:
   ci:
     name: CI
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@4e509de095142a678e072c1e958f639ee095c17b
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/runner-ladder.yml@12635ebd15a7008814447a8a5d4897ce43ae5d4a
     with:
       gate-name: CI
       suite-command: bash scripts/ci.sh
