@@ -31,7 +31,7 @@ import zipfile
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import BinaryIO, TypedDict, cast
+from typing import BinaryIO, NoReturn, TypedDict, cast
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 WORKFLOW = ".github/workflows/release-pipeline.yml"
@@ -458,29 +458,27 @@ class GitHub:
             raise AmbiguousCreate(f"Release create outcome is ambiguous (HTTP {status})")
         require(returncode == 0 and status == 201, "Unexpected release create outcome")
 
-    def create_release_once(self, body: JSONObject) -> JSONObject:
-        """Versioned create only: retain typed ambiguity, never replay the POST."""
-        command = ["gh", "api", "--hostname", GITHUB_HOSTNAME, "--include",
-                   "--method", "POST", "--input", "-", "--", f"{self.base}/releases"]
+    def _release_create_timeout(self, error: subprocess.TimeoutExpired) -> NoReturn:
+        """Translate a timed-out create without authorizing a replay."""
+        if self._release_create_denied(error.stdout or b"", error.stderr or b""):
+            raise GitHubError("Release create timed out with a denial") from error
+        raise AmbiguousCreate("Release create response timed out") from error
+
+    @staticmethod
+    def _release_create_framing(
+        result: subprocess.CompletedProcess[bytes], transport: bool, denied: bool,
+    ) -> tuple[int, bytes]:
+        """Decode the create response; lost framing is ambiguity, not permission."""
         try:
-            result = subprocess.run(  # nosec B603
-                command, input=json_bytes(body), capture_output=True, check=False, timeout=120,
-            )
-        except subprocess.TimeoutExpired as error:
-            if self._release_create_denied(error.stdout or b"", error.stderr or b""):
-                raise GitHubError("Release create timed out with a denial") from error
-            raise AmbiguousCreate("Release create response timed out") from error
-        denied = self._release_create_denied(result.stdout or b"", result.stderr or b"")
-        transport = self._release_create_transport(result)
-        try:
-            status, raw = github_http_response(result.stdout or b"")
+            return github_http_response(result.stdout or b"")
         except GitHubError as error:
             if transport and not denied:
                 raise AmbiguousCreate("Release create response framing was lost") from error
             raise GitHubError("Release create response framing failed") from error
-        if denied or 400 <= status < 500:
-            raise GitHubError("Release create was rejected")
-        self._release_create_outcome(status, result.returncode, transport)
+
+    @staticmethod
+    def _release_create_parse(raw: bytes) -> JSONObject:
+        """Parse the created release; truncated JSON stays an ambiguous write."""
         try:
             release = parse_json(raw, "release create")
         except ReleaseError as error:
@@ -490,6 +488,24 @@ class GitHub:
             raise
         require(isinstance(release, dict), "Invalid release create response")
         return cast(JSONObject, release)
+
+    def create_release_once(self, body: JSONObject) -> JSONObject:
+        """Versioned create only: retain typed ambiguity, never replay the POST."""
+        command = ["gh", "api", "--hostname", GITHUB_HOSTNAME, "--include",
+                   "--method", "POST", "--input", "-", "--", f"{self.base}/releases"]
+        try:
+            result = subprocess.run(  # nosec B603
+                command, input=json_bytes(body), capture_output=True, check=False, timeout=120,
+            )
+        except subprocess.TimeoutExpired as error:
+            self._release_create_timeout(error)
+        denied = self._release_create_denied(result.stdout or b"", result.stderr or b"")
+        transport = self._release_create_transport(result)
+        status, raw = self._release_create_framing(result, transport, denied)
+        if denied or 400 <= status < 500:
+            raise GitHubError("Release create was rejected")
+        self._release_create_outcome(status, result.returncode, transport)
+        return self._release_create_parse(raw)
 
     def verify_publication_permissions(self) -> None:
         """Fail before writes unless a classic token can publish historical workflows.
