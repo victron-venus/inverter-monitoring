@@ -12,12 +12,10 @@ concurrency:
         type: boolean
         default: false
         description: Require real validation for a release or explicit qualification
-# A job can only narrow this block, never widen it, so a validator that runs
-# the shared runner ladder must be granted `actions` here: the ladder's gate
-# reads job conclusions and its closer cancels tiers left without a runner.
+# Only the reusable validator jobs receive `actions: write` below: the ladder's
+# gate reads job conclusions and its closer cancels tiers left without a runner.
 permissions:
   contents: read
-  actions: write
 jobs:
   scope:
     name: Change scope
