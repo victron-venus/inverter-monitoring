@@ -14,6 +14,7 @@
 - Migrate dependency updates to Renovate (#183).
 - reconcile lost creation responses (#181).
 - release failed read buffers and isolate retry tests (#179).
+- confine local manifest and version-plan inputs to the checkout and revalidate fuzz command tokens before execution.
 
 ### Upgrade
 

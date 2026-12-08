@@ -538,10 +538,8 @@ def candidate_provenance(
     )
 
 
-def prepare(args: argparse.Namespace) -> dict[str, object]:
-    """Freeze one durable plan before any platform build consumes version files."""
-    inputs = event_inputs()
-    channel: object
+def _release_channel(inputs: dict[str, object]) -> tuple[str | None, str]:
+    """Select the only release channel the triggering event may request."""
     kind = os.environ.get("GITHUB_EVENT_NAME")
     if kind == "schedule":
         channel = "nightly"
@@ -552,7 +550,13 @@ def prepare(args: argparse.Namespace) -> dict[str, object]:
     rc.require(
         channel in {"nightly", "beta", "rc", "stable"}, "Invalid release channel"
     )
-    channel = cast(str, channel)
+    return kind, cast(str, channel)
+
+
+def prepare(args: argparse.Namespace) -> dict[str, object]:
+    """Freeze one durable plan before any platform build consumes version files."""
+    inputs = event_inputs()
+    kind, channel = _release_channel(inputs)
     if kind == "workflow_dispatch" and channel != "nightly":
         rc.require(
             os.environ.get("PUBLICATION_ENABLED") == "true",
@@ -698,6 +702,30 @@ def fuzz_manifest_fields(
     }
 
 
+def _accepted_stable_rc(
+    gh: StateGitHub, plan: dict[str, object], info: dict[str, object],
+    run: dict[str, object],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Require an accepted final-build RC before a stable publication proceeds."""
+    rc.require(
+        plan["promotion"] == "final-build",
+        "Stable build must explicitly select final-build",
+    )
+    rc.require_reviewers(gh)
+    candidate, parent = verified_rc(gh, event_inputs().get("rc_tag"), info, run)
+    rc.require(
+        candidate["source_sha"] == cast(str, plan["source_sha"])
+        and candidate["version"] == cast(str, plan["base_version"]),
+        "Final build differs from the accepted RC source/base",
+    )
+    rc.require(
+        cast(dict[str, object], candidate.get("version_plan", {})).get("promotion")
+        == "final-build",
+        "Accepted RC does not permit a final rebuild",
+    )
+    return candidate, parent
+
+
 # Keep the immutable evidence and final public mutation in the same operation.
 # pylint: disable-next=too-many-locals
 def publish_versioned(args: argparse.Namespace) -> dict[str, object]:
@@ -708,24 +736,10 @@ def publish_versioned(args: argparse.Namespace) -> dict[str, object]:
     info, run, snapshot = context(gh, channel, gate=True)
     policy = cast(dict[str, object], snapshot["data"])
     version_plan.validate_plan(plan, policy, cast(str, run["head_sha"]))
+    candidate = None
     parent = None
     if channel == "stable":
-        rc.require(
-            plan["promotion"] == "final-build",
-            "Stable build must explicitly select final-build",
-        )
-        rc.require_reviewers(gh)
-        candidate, parent = verified_rc(gh, event_inputs().get("rc_tag"), info, run)
-        rc.require(
-            candidate["source_sha"] == cast(str, plan["source_sha"])
-            and candidate["version"] == cast(str, plan["base_version"]),
-            "Final build differs from the accepted RC source/base",
-        )
-        rc.require(
-            cast(dict[str, object], candidate.get("version_plan", {})).get("promotion")
-            == "final-build",
-            "Accepted RC does not permit a final rebuild",
-        )
+        candidate, parent = _accepted_stable_rc(gh, plan, info, run)
     verify_reservation(gh, plan, cast(int, run["id"]), parent)
     rc.ensure_absent(gh, cast(str, plan["tag"]))
     if channel in {"beta", "rc"}:
@@ -745,7 +759,7 @@ def publish_versioned(args: argparse.Namespace) -> dict[str, object]:
         verify_required_build_receipts(receipts, policy)
         rc.verify_required_signatures(stage, gh.repo, cast(str, plan["source_sha"]))
         if parent:
-            verify_final_toolchains(gh, candidate, receipts)
+            verify_final_toolchains(gh, cast(dict[str, object], candidate), receipts)
         package_versions = verify_declared_artifacts(stage, policy, plan)
         manifest: dict[str, object] = {
             "schema": 1,

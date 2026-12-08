@@ -1,11 +1,14 @@
 """Guard the production import route without running a mutation campaign."""
 
+import importlib.util
 import json
 
 # A fixed child program isolates imports from pytest's cached webhook module.
 import subprocess  # nosec B404
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 IMPORT_PROBE = r"""
@@ -104,3 +107,26 @@ def test_fuzz_target_refuses_uninstrumented_production_code():
     assert result.returncode != 0
     assert "Production signature verifier was not instrumented during import" in result.stderr
     assert "Atheris production instrumentation verified" not in result.stderr
+
+
+def test_reviewed_commands_are_bounded_literal_argv():
+    """Reject shell metacharacters in manifest commands before execution."""
+    spec = importlib.util.spec_from_file_location(
+        "release_fuzz", ROOT / "scripts" / "release_fuzz.py"
+    )
+    release_fuzz = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(release_fuzz)
+    manifest = json.loads((ROOT / ".github" / "fuzz.json").read_text())
+    reviewed = manifest["setup"] + [target["command"] for target in manifest["targets"]]
+    for command in reviewed:
+        assert release_fuzz.reviewed_argv(command) == command
+    for command in (
+        ["echo", "a b"],
+        ["sh", "-c", "x;y"],
+        ["x", "$(id)"],
+        ["x", "`id`"],
+        ["x", "a&b"],
+        [],
+    ):
+        with pytest.raises(ValueError):
+            release_fuzz.reviewed_argv(command)

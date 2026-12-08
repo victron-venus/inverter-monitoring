@@ -242,6 +242,7 @@ class RealGitHubCLITests(unittest.TestCase):
                     "GH_PROMPT_DISABLED": "1",
                     "GODEBUG": "http2client=0",
                 }
+                client = rc.GitHub("example/project")
                 for path in cases:
                     def local_run(command, **kwargs):
                         self.assertIn("--include", command)
@@ -257,11 +258,10 @@ class RealGitHubCLITests(unittest.TestCase):
 
                     with (
                         self.subTest(path=path),
-                        patch.dict(os.environ, {"RELEASE_REQUIRE_WORKFLOW_SCOPE": ""}),
                         patch.object(rc.subprocess, "run", side_effect=local_run) as run,
                         self.assertRaises(rc.GitHubError) as error,
                     ):
-                        rc.GitHub("example/project").pages("releases")
+                        client.pages("releases")
                     self.assertFalse(error.exception.not_found)
                     run.assert_called_once()
                 # Only paginated API metadata is normalized by gh; manifests and
@@ -272,7 +272,7 @@ class RealGitHubCLITests(unittest.TestCase):
                     patch.object(rc.subprocess, "run", side_effect=local_run),
                 ):
                     self.assertEqual(
-                        rc.GitHub("example/project").pages("releases"),
+                        client.pages("releases"),
                         [{"name": "caf\u00e9", "duplicate": 2}],
                     )
         finally:
