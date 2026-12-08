@@ -726,6 +726,21 @@ def _accepted_stable_rc(
     return candidate, parent
 
 
+def _require_captured_source(
+    source_ref: tuple[str, object], info: dict[str, object], run: dict[str, object],
+) -> None:
+    """Require the captured default ref to still point at the triggering commit."""
+    captured = source_ref[1]
+    rc.require(
+        isinstance(captured, dict)
+        and captured.get("ref") == f"refs/heads/{info['default_branch']}"
+        and isinstance(captured.get("object"), dict)
+        and cast(dict[str, object], captured["object"]).get("type") == "commit"
+        and cast(dict[str, object], captured["object"]).get("sha") == run["head_sha"],
+        "Default branch moved before source snapshot",
+    )
+
+
 # Keep the immutable evidence and final public mutation in the same operation.
 # pylint: disable-next=too-many-locals
 def publish_versioned(args: argparse.Namespace) -> dict[str, object]:
@@ -824,15 +839,7 @@ def publish_versioned(args: argparse.Namespace) -> dict[str, object]:
         source_ref = (source_path, gh.api(source_path))
         automatic = (run["event"], channel) in {("push", "beta"), ("schedule", "nightly")}
         if automatic:
-            captured = source_ref[1]
-            rc.require(
-                isinstance(captured, dict)
-                and captured.get("ref") == f"refs/heads/{info['default_branch']}"
-                and isinstance(captured.get("object"), dict)
-                and cast(dict[str, object], captured["object"]).get("type") == "commit"
-                and cast(dict[str, object], captured["object"]).get("sha") == run["head_sha"],
-                "Default branch moved before source snapshot",
-            )
+            _require_captured_source(source_ref, info, run)
 
         def confirm_automatic_source() -> None:
             rc.require(rc.repository_info(gh)["default_branch"] == info["default_branch"],

@@ -313,9 +313,11 @@ class JobPaginationTests(unittest.TestCase):
     def test_failed_last_page_gate_still_blocks_publication(self):
         jobs = self.jobs()
         jobs[-1]["conclusion"] = "failure"
+        gh = rc.GitHub(REPO)
+        data = run()
         with patch.object(rc.subprocess, "run", return_value=self.response(jobs)):
             with self.assertRaisesRegex(rc.ReleaseError, "successful, completed Release gate"):
-                rc.validate_run(rc.GitHub(REPO), run(), {"default_branch": "main"}, SHA, 1, completed=True)
+                rc.validate_run(gh, data, {"default_branch": "main"}, SHA, 1, completed=True)
 
     def test_later_page_failure_discards_partial_jobs_before_retry(self):
         failed = http_response(502)
@@ -323,11 +325,12 @@ class JobPaginationTests(unittest.TestCase):
         for recover in (False, True):
             responses = [failed, self.response(self.jobs())] if recover else [failed] * 3
             with self.subTest(recover=recover), patch.object(rc.subprocess, "run", side_effect=responses) as command, patch.object(rc.time, "sleep"):
+                gh = rc.GitHub(REPO)
                 if recover:
-                    self.assertEqual(rc.GitHub(REPO).pages("actions/runs/17/attempts/1/jobs", "jobs"), self.jobs())
+                    self.assertEqual(gh.pages("actions/runs/17/attempts/1/jobs", "jobs"), self.jobs())
                 else:
                     with self.assertRaises(rc.GitHubError):
-                        rc.GitHub(REPO).pages("actions/runs/17/attempts/1/jobs", "jobs")
+                        gh.pages("actions/runs/17/attempts/1/jobs", "jobs")
                 self.assertEqual(command.call_count, len(responses))
                 self.assertTrue(all(call.args[0][-1].endswith("/jobs?per_page=20") for call in command.call_args_list))
 
