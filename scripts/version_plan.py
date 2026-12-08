@@ -508,6 +508,19 @@ def projected_value(
     return prefix + str(result) if prefix else result
 
 
+def _rooted_bytes(root: Path, value: Path, label: str) -> bytes:
+    """Read one CLI-selected input only from the resolved checkout root."""
+    root = root.resolve(strict=True)
+    candidate = value if value.is_absolute() else root / value
+    if any(part == ".." or part.casefold() == ".git" for part in candidate.parts):
+        raise ValueError(f"{label} must not traverse parent or Git directories")
+    try:
+        relative = candidate.resolve(strict=True).relative_to(root)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"{label} must stay inside the source checkout") from error
+    return _path(root, relative.as_posix()).read_bytes()
+
+
 def _path(root: str | Path, name: str) -> Path:
     relative = _relative(name)
     root = Path(root).resolve(strict=True)
@@ -1815,17 +1828,11 @@ def main(argv=None):  # pylint: disable=too-many-locals
     options = parser.parse_args(args)
     try:
         root = options.root.resolve(strict=True)
-        policy_path = (
-            options.policy if options.policy.is_absolute() else root / options.policy
-        )
-        policy = json.loads(policy_path.read_bytes())
+        policy = json.loads(_rooted_bytes(root, options.policy, "policy"))
         if options.command == "check-base":
             result = check_base_versions(root, policy, options.version)
         else:
-            plan_path = (
-                options.plan if options.plan.is_absolute() else root / options.plan
-            )
-            plan = json.loads(plan_path.read_bytes())
+            plan = json.loads(_rooted_bytes(root, options.plan, "plan"))
             validate_plan(plan, policy)
             verify_checkout(root, policy, plan)
             result = sync_versions(root, policy, plan, check=options.check)
