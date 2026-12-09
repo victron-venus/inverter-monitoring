@@ -6,7 +6,8 @@
   "validation_workflows": [
     "ci.yml",
     "codeql.yml",
-    "release-security.yml"
+    "release-security.yml",
+    "dependency-review.yml"
   ],
   "artifact_pattern": "release-assets*",
   "version_file": "version",
@@ -71,6 +72,30 @@
         "value": "package"
       }
     ],
-    "toolkit_revision": "5671b9a05817576a8ae6bd69cacfb3202c60ad0a"
+    "toolkit_revision": "5e413f80a4353d328b4529eae57992ac3987e2dd",
+    "required_build_receipts": [
+      "release-inputs-package.json"
+    ]
+  },
+  "single_entry_ci": true,
+  "release_notes": "CHANGELOG.md",
+  "toolkit_revision": "5e413f80a4353d328b4529eae57992ac3987e2dd",
+  "fuzzing": {
+    "toolkit_ref": "815827a27674ca813f66757fbdba2ac60e729e26"
+  },
+  "change_scope": {
+    "documentation_paths": [
+      "GOVERNANCE.md",
+      "GRID_SMOOTHING_RUNBOOK.md",
+      "RECOMMENDATIONS.md",
+      "TODO.md"
+    ],
+    "required_paths": [
+      "CHANGELOG.md"
+    ],
+    "always_validate_workflows": [
+      "release-security.yml",
+      "codeql.yml"
+    ]
   }
 }

@@ -1,5 +1,9 @@
 # Inverter Monitoring Stack
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15556/badge)](https://www.bestpractices.dev/en/projects/15556)
+
+[![Fuzzing: RC only](https://img.shields.io/badge/Fuzzing-RC%20only-blue)](docs/fuzzing.md)
+
 [![CI](https://github.com/victron-venus/inverter-monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/victron-venus/inverter-monitoring/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![GitHub last commit](https://img.shields.io/github/last-commit/victron-venus/inverter-monitoring)](https://github.com/victron-venus/inverter-monitoring/commits/main)
@@ -8,6 +12,12 @@
 Telegraf + InfluxDB + Grafana monitoring for Victron inverter system.
 
 <!-- ci-release-process:start -->
+[![Grafana dashboard layout with synthetic demonstration data; this is not live installation telemetry. Click for the original screenshot.](docs/images/app-hero.png)](docs/images/monitoring-demo.jpg)
+
+*Grafana dashboard layout with synthetic demonstration data; this is not live installation telemetry. Click for the original screenshot.*
+
+[Image source and regeneration](docs/images/README.md).
+
 ## Release process
 
 See the [release strategy](RELEASING.md) for validation, nightly, beta, RC and stable promotion rules, and the [operator runbook](docs/release-workflow.md) for local commands.
@@ -43,25 +53,37 @@ flowchart TB
 ### 1. Configure Environment
 
 ```bash
-cp .env.example .env
-nano .env  # Set your INFLUX_TOKEN (generate with: openssl rand -hex 32)
+# New installations only; preserve an existing .env.
+(umask 077; cp -n .env.example .env)
+# Run separately for INFLUX_ADMIN_PASSWORD, GRAFANA_ADMIN_PASSWORD and INFLUX_TOKEN:
+openssl rand -hex 32
+nano .env  # Fill all three values and MQTT_HOST; never commit this file.
+chmod 600 .env
+docker compose config --quiet
 ```
+
+The example intentionally contains no usable passwords or token. Compose rejects
+missing or empty required values. Use separate generated values for each secret.
+For an existing installation, first follow the [credential and access migration
+guide](docs/secure-deployment.md); changing `.env` does not rotate stored accounts.
 
 ### 2. Start Full Stack
 
 ```bash
-docker-compose up -d
+docker compose up -d
 ```
 
 This starts:
 - **InfluxDB** on http://localhost:8086
-- **Grafana** on http://localhost:3000 (admin/admin)
+- **Grafana** on http://localhost:3000 (the configured admin user and password)
 - **Telegraf** collecting MQTT → InfluxDB
 - **Loki** for logs on http://localhost:3100
 
 ### 3. Access Dashboards
 
-Open http://localhost:3000 - dashboards are auto-provisioned!
+Open http://localhost:3000 and log in; dashboards are auto-provisioned. Published
+ports bind to `127.0.0.1` and anonymous Grafana viewing is disabled by default.
+For remote access, use the [secure deployment guide](docs/secure-deployment.md).
 
 ### Alternative: Use Existing InfluxDB/Grafana
 
@@ -72,10 +94,12 @@ If you already have InfluxDB/Grafana running, just start Telegraf:
 INFLUX_URL=http://your-influxdb-host:8086
 
 # Start only Telegraf
-docker-compose up -d telegraf
+docker compose up -d --no-deps telegraf
 ```
 
-## Data Flow
+Compose validates the whole file, so the required credential variables must still
+be populated even when starting only Telegraf. `INFLUX_TOKEN` must be valid for
+the external instance; preserve its existing organization and bucket settings.
 
 ## Data Flow
 
@@ -229,15 +253,10 @@ Grafana panels can be embedded via iframe:
 </iframe>
 ```
 
-For public access without login, enable anonymous auth in Grafana:
-
-```ini
-# /etc/grafana/grafana.ini
-[auth.anonymous]
-enabled = true
-org_name = home
-org_role = Viewer
-```
+Anonymous viewing is an explicit opt-in: set `GRAFANA_ANONYMOUS_ENABLED=true`
+only after reviewing which dashboards and data become visible without login.
+This does not configure HTTPS or make public exposure safe; retain a restricted
+bind address and use the [access guidance](docs/secure-deployment.md).
 
 ## Release webhook and manual deployment
 
@@ -379,3 +398,19 @@ For issues specific to:
 - **This integration**: Open an issue in this repository
 
 **Note:** This is a community project and is not affiliated with Victron Energy.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for reports, development checks and pull requests,
+[SECURITY.md](SECURITY.md) for private vulnerability reporting and deployment trust boundaries,
+and the [OpenSSF evidence index](docs/openssf-evidence.md) for assessment references and remaining verification.
+
+## Release-candidate fuzzing
+
+The production GitHub webhook signature verifier receives synthetic bodies and signature strings under a fixed test-only key. Correct signatures must validate, altered bodies and malformed signatures must fail. No route is called, subprocess started, deployment triggered or Cerbo connection attempted.
+
+[RC-only fuzzing policy, local reproduction and failure handling](docs/fuzzing.md).
+
+## Project practices
+
+See [architecture, security and roadmap](docs/project-assurance.md), [governance](GOVERNANCE.md), [contributing](CONTRIBUTING.md), [conduct](CODE_OF_CONDUCT.md) and [security reporting](SECURITY.md). Optional deployment requires the [documented secret and SSH prerequisites](docs/secure-deployment.md).

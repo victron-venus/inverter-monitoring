@@ -6,6 +6,7 @@ data/
 logs/
 commit.txt
 C*.md
+!CODE_OF_CONDUCT.md
 __pycache__/
 *.bak
 *.tmp
@@ -28,3 +29,18 @@ coverage.xml
 .release-plan.json
 .release-inputs.json
 release-assets/
+
+# Public contribution policy is maintained project documentation.
+!CONTRIBUTING.md
+
+# Versioned human-readable release notes.
+!CHANGELOG.md
+
+# Isolated RC fuzz runtime and local diagnostic inputs
+.fuzz-venv/
+crash-*
+timeout-*
+oom-*
+A*S.md
+
+AGENTS.md
