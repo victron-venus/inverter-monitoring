@@ -8,7 +8,9 @@ import json
 import os
 import re
 import shutil
-import subprocess
+
+# CI tools use fixed executable choices and argv; no shell interpolation.
+import subprocess  # nosec B404
 import sys
 import tarfile
 import tomllib
@@ -31,7 +33,8 @@ def read_version(root: Path, policy: dict[str, Any]) -> str:
 
 def snapshot(root: Path, destination: Path) -> list[str]:
     """Copy tracked, present regular files; ignore untracked operator configuration."""
-    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+    # Build/verification command from checked repository policy; argv remains data.
+    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")  # nosec B603, B607
     names += [
         name
         for name in (".release-plan.json", ".release-inputs.json")
@@ -58,22 +61,25 @@ def snapshot(root: Path, destination: Path) -> list[str]:
 
 def archive(snapshot_root: Path, names: list[str], output: Path, project: str) -> None:
     """Write a deterministic native/source archive preserving executable bits."""
-    with output.open("wb") as destination:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=destination, mtime=0) as compressed:
-            with tarfile.open(fileobj=compressed, mode="w") as package:
-                for name in names:
-                    source = snapshot_root / name
-                    content = source.read_bytes()
-                    entry = tarfile.TarInfo(f"{project}/{name}")
-                    entry.size = len(content)
-                    entry.mode = 0o755 if source.stat().st_mode & 0o111 else 0o644
-                    package.addfile(entry, io.BytesIO(content))
+    with (
+        output.open("wb") as destination,
+        gzip.GzipFile(filename="", mode="wb", fileobj=destination, mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode="w") as package,
+    ):
+        for name in names:
+            source = snapshot_root / name
+            content = source.read_bytes()
+            entry = tarfile.TarInfo(f"{project}/{name}")
+            entry.size = len(content)
+            entry.mode = 0o755 if source.stat().st_mode & 0o111 else 0o644
+            package.addfile(entry, io.BytesIO(content))
 
 
 def build_python_distribution(root: Path, source: Path, output: Path) -> None:
     """Build and validate Python distributions inside the tracked snapshot."""
     # Build backend writes remain in this snapshot, including egg-info.
-    subprocess.run(
+    # Build/verification command from checked repository policy; argv remains data.
+    subprocess.run(  # nosec B603, B607
         [
             "uv",
             "build",
@@ -93,7 +99,8 @@ def build_python_distribution(root: Path, source: Path, output: Path) -> None:
     )
     if len(distributions) != 2:
         raise ValueError("Expected one wheel and one Python source distribution")
-    subprocess.run(
+    # Build/verification command from checked repository policy; argv remains data.
+    subprocess.run(  # nosec B603, B607
         [
             "uvx",
             "--from",
@@ -115,7 +122,8 @@ def build_containers(
     label_values: dict[str, str],
 ) -> None:
     """Build declared OCI assets through a local Docker endpoint."""
-    host = subprocess.check_output(
+    # Build/verification command from checked repository policy; argv remains data.
+    host = subprocess.check_output(  # nosec B603, B607
         ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
         text=True,
     ).strip()
@@ -132,9 +140,10 @@ def build_containers(
             raise ValueError(f"OCI asset has no promotion target: {asset}")
         context = (source / image["context"]).resolve()
         dockerfile = (source / image["dockerfile"]).resolve()
-        context.relative_to(source)
-        dockerfile.relative_to(source)
-        subprocess.run(
+        context.relative_to(source.resolve())
+        dockerfile.relative_to(source.resolve())
+        # Build/verification command from checked repository policy; argv remains data.
+        subprocess.run(  # nosec B603, B607
             [
                 "docker",
                 "buildx",
@@ -154,6 +163,22 @@ def build_containers(
         )
 
 
+def _archive_inputs(names: list[str], config: dict[str, Any]) -> list[str]:
+    """Validate required tracked inputs and select the source archive members."""
+    for required in config.get("required", []):
+        if not any(name == required or name.startswith(required + "/") for name in names):
+            raise ValueError(f"Required input is missing or not tracked: {required}")
+    includes = config.get("include")
+    archive_names = [
+        name
+        for name in names
+        if name in {".release-plan.json", ".release-inputs.json"}
+        or not includes
+        or any(name == item or name.startswith(item + "/") for item in includes)
+    ]
+    return archive_names
+
+
 def build_candidate(
     root: Path, version: str, channel: str, output: Path, *, containers: bool = True
 ) -> list[Path]:
@@ -167,7 +192,8 @@ def build_candidate(
     if channel not in {"nightly", "beta", "rc"}:
         raise ValueError("Stable releases must promote an existing RC without rebuilding")
     if "versioning" in policy:
-        subprocess.run(
+        # Build/verification command from checked repository policy; argv remains data.
+        subprocess.run(  # nosec B603
             [
                 sys.executable,
                 str(Path(__file__).with_name("release_version_adapter.py")),
@@ -189,24 +215,15 @@ def build_candidate(
         source = Path(directory) / project
         source.mkdir()
         names = snapshot(root, source)
-        for required in config.get("required", []):
-            if not any(name == required or name.startswith(required + "/") for name in names):
-                raise ValueError(f"Required input is missing or not tracked: {required}")
-        includes = config.get("include")
-        archive_names = [
-            name
-            for name in names
-            if name in {".release-plan.json", ".release-inputs.json"}
-            or not includes
-            or any(name == item or name.startswith(item + "/") for item in includes)
-        ]
+        archive_names = _archive_inputs(names, config)
         archive(source, archive_names, output / f"{project}-{version}.tar.gz", project)
         if config.get("python_distribution"):
             build_python_distribution(root, source, output)
         if containers and config.get("containers"):
             label_values = (
                 json.loads(
-                    subprocess.check_output(
+                    # Build/verification command from checked repository policy; argv remains data.
+                    subprocess.check_output(  # nosec B603
                         [sys.executable, str(root / "scripts/release_container_labels.py")],
                         text=True,
                     )

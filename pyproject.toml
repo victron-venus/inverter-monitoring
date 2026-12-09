@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inverter-monitoring"
-version = "1.3.3"
+version = "1.3.12"
 requires-python = ">=3.11"
 # Runtime dep of webhook/server.py (the only Python entrypoint here).
-dependencies = ["flask>=3.0", "gunicorn==26.0.0"]
+dependencies = ["flask>=3.0", "gunicorn==26.2.0"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov"]
+dev = [
+    "types-atheris>=3.1.0.20260630","pytest", "pytest-cov"]
 test = ["pytest", "pytest-cov"]
 
 # Not an installable distribution: repo holds deployment scripts, Grafana

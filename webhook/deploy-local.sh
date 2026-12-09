@@ -31,6 +31,9 @@ for f in $(curl -sSL --proto '=https' --tlsv1.2 \
       curl -sSL --proto '=https' --tlsv1.2 "$GITHUB_RAW/grafana/dashboards/$f" \
           -o "grafana/dashboards/$f"
       ;;
+    *)
+      # Directory listings also contain non-dashboard names; nothing to fetch.
+      ;;
   esac
 done
 
