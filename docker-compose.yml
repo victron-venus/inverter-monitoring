@@ -36,7 +36,7 @@ services:
   # ==========================================================================
 
   influxdb:
-    image: influxdb:2.10.1@sha256:94e98bf5a07587c91bac4f6059aa2ddc172cd246bbd296852a30654192a38a03
+    image: influxdb:2.10.3@sha256:93e3e123c9253a72b57fa67f9bef24ed2705969fee860bbd72623f8750cc87df
     container_name: influxdb
     restart: unless-stopped
     ports:
@@ -60,7 +60,7 @@ services:
       retries: 3
 
   grafana:
-    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
     container_name: grafana
     restart: unless-stopped
     ports:
