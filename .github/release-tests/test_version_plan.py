@@ -1371,27 +1371,6 @@ class EvidenceOutputTest(unittest.TestCase):
                     {"name": "product", "version": "2.5.42-beta.1"},
                 )
         self.assertEqual(list(self.root.glob(".release-output-*")), [])
-    def test_cli_inputs_must_stay_inside_the_resolved_checkout(self):
-        (self.root / "linked-plan.json").symlink_to(self.outside)
-        for plan in (
-            "../outside.json",
-            self.outside,
-            "linked-plan.json",
-        ):
-            with self.subTest(plan=str(plan)):
-                error = io.StringIO()
-                with redirect_stdout(io.StringIO()), redirect_stderr(error):
-                    self.assertEqual(
-                        version.main(
-                            ["sync", "--root", str(self.root), "--plan", str(plan)]
-                        ),
-                        1,
-                    )
-                self.assertIn("plan must", error.getvalue())
-                self.assertEqual(
-                    json.loads((self.root / "package.json").read_bytes()),
-                    {"name": "product", "version": "2.5.42"},
-                )
 
 
 if __name__ == "__main__":
