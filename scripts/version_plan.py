@@ -37,9 +37,9 @@ from pathlib import Path, PurePosixPath
 
 import tomllib
 if __package__:
-    from .release_control import atomic_write_bytes
+    from .release_control import ReleaseError, atomic_write_bytes, read_reviewed
 else:
-    from release_control import atomic_write_bytes
+    from release_control import ReleaseError, atomic_write_bytes, read_reviewed
 
 BASE = re.compile(r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\Z", re.ASCII)
 SHA = re.compile(r"[0-9a-f]{40}\Z", re.ASCII)
@@ -216,12 +216,18 @@ def required_build_receipts(config: dict[str, object]) -> set[str] | None:
     names = config["required_build_receipts"]
     if (
         not isinstance(names, list) or not names
-        or any(not isinstance(name, str)
+        or any(not isinstance(name, str) or len(name) > 200
                or not re.fullmatch(r"release-inputs-[A-Za-z0-9._-]+\.json", name, re.ASCII)
                or name == "release-inputs-fuzz.json" for name in names)
     ):
-        raise VersionError("required_build_receipts must be nonempty ASCII package receipt filenames")
-    require(len(set(names)) == len(names), "required_build_receipts contains duplicate filenames")
+        raise VersionError(
+            "required_build_receipts must be nonempty ASCII package receipt filenames "
+            "of at most 200 characters"
+        )
+    require(
+        len({name.casefold() for name in names}) == len(names),
+        "required_build_receipts contains duplicate or case-colliding filenames",
+    )
     return set(names)
 
 
@@ -506,19 +512,6 @@ def projected_value(
     )
     prefix = declaration.get("prefix", "")
     return prefix + str(result) if prefix else result
-
-
-def _rooted_bytes(root: Path, value: Path, label: str) -> bytes:
-    """Read one CLI-selected input only from the resolved checkout root."""
-    root = root.resolve(strict=True)
-    candidate = value if value.is_absolute() else root / value
-    if any(part == ".." or part.casefold() == ".git" for part in candidate.parts):
-        raise ValueError(f"{label} must not traverse parent or Git directories")
-    try:
-        relative = candidate.resolve(strict=True).relative_to(root)
-    except (OSError, ValueError) as error:
-        raise ValueError(f"{label} must stay inside the source checkout") from error
-    return _path(root, relative.as_posix()).read_bytes()
 
 
 def _path(root: str | Path, name: str) -> Path:
@@ -1805,6 +1798,17 @@ def _write_input_evidence(root, output_path, policy, plan, result):
     )
 
 
+def _rooted_bytes(root: Path, path: Path, label: str, max_bytes: int) -> bytes:
+    """Read a reviewed version input from the descriptor that was checked."""
+    try:
+        return read_reviewed(
+            path, f"Version plan {label}", max_bytes=max_bytes, roots=[root],
+            scope="the repository",
+        )
+    except ReleaseError as error:
+        raise VersionError(str(error)) from error
+
+
 def main(argv=None):  # pylint: disable=too-many-locals
     """Apply or check a frozen plan without allocating release identity."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -1828,11 +1832,11 @@ def main(argv=None):  # pylint: disable=too-many-locals
     options = parser.parse_args(args)
     try:
         root = options.root.resolve(strict=True)
-        policy = json.loads(_rooted_bytes(root, options.policy, "policy"))
+        policy = json.loads(_rooted_bytes(root, options.policy, "policy", MAX_METADATA))
         if options.command == "check-base":
             result = check_base_versions(root, policy, options.version)
         else:
-            plan = json.loads(_rooted_bytes(root, options.plan, "plan"))
+            plan = json.loads(_rooted_bytes(root, options.plan, "plan", MAX_METADATA))
             validate_plan(plan, policy)
             verify_checkout(root, policy, plan)
             result = sync_versions(root, policy, plan, check=options.check)
