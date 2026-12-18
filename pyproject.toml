@@ -7,7 +7,7 @@ name = "inverter-monitoring"
 version = "0.0.0+state"
 requires-python = ">=3.11"
 # Runtime dep of webhook/server.py (the only Python entrypoint here).
-dependencies = ["flask>=3.0", "gunicorn==26.2.0"]
+dependencies = ["flask>=3.0", "gunicorn==27.0.1"]
 
 [project.optional-dependencies]
 dev = [
