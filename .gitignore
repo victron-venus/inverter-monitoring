@@ -5,7 +5,6 @@ data/
 .DS_Store
 logs/
 commit.txt
-C*.md
 !CODE_OF_CONDUCT.md
 __pycache__/
 *.bak
